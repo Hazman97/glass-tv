@@ -79,6 +79,8 @@ final class PlaceWallpapers {
         long last = prefs(ctx).getLong("refreshed_at", 0);
         // Pictures kept under earlier rules are fetched again once, under the current ones.
         if (prefs(ctx).getInt("rules", 0) < RULES) return true;
+        // A theme that changed where the pictures come from gets the new ones straight away.
+        if (!Config.load(ctx).placesFrom.equals(prefs(ctx).getString("source", ""))) return true;
         return System.currentTimeMillis() - last >= REFRESH_MS || list(ctx).isEmpty();
     }
 
@@ -93,7 +95,22 @@ final class PlaceWallpapers {
         try {
             deleteAll(fresh);
             if (!fresh.mkdirs()) return false;
+            String source = Config.load(ctx).placesFrom;
+            if ("malaysia".equals(source)) {
+                int got = fetchMalaysia(fresh);
+                if (got == 0) {
+                    deleteAll(fresh);
+                    return false;
+                }
+                deleteAll(d);
+                if (!fresh.renameTo(d)) return false;
+                prefs(ctx).edit().putLong("refreshed_at", System.currentTimeMillis()).putInt("rules", RULES)
+                        .putString("source", source).apply();
+                return true;
+            }
             String mkt = Locale.getDefault().toLanguageTag();
+            // Bing has no Malay market; its English one keeps the captions readable.
+            if ("ms".equals(Locale.getDefault().getLanguage())) mkt = "en-US";
             JSONObject model = new JSONObject(new String(get("https://www.bing.com/hp/api/model?mkt="
                     + URLEncoder.encode(mkt, "UTF-8"), 512 * 1024), StandardCharsets.UTF_8));
             JSONArray items = model.optJSONArray("MediaContents");
@@ -141,13 +158,151 @@ final class PlaceWallpapers {
             deleteAll(d);
             deleteAll(new File(d.getParentFile(), "movie-wallpapers"));
             if (!fresh.renameTo(d)) return false;
-            prefs(ctx).edit().putLong("refreshed_at", System.currentTimeMillis()).putInt("rules", RULES).apply();
+            prefs(ctx).edit().putLong("refreshed_at", System.currentTimeMillis()).putInt("rules", RULES)
+                    .putString("source", source).apply();
             return true;
         } catch (Exception e) {
             Log.w(TAG, "refresh failed: " + e);
             deleteAll(fresh);
             return false;
         }
+    }
+
+    /** Scenic subjects for the "malaysia" source; a few are picked at random each week. */
+    private static final String[] MALAYSIA_SUBJECTS = {"mosque", "beach", "island", "waterfall", "skyline",
+            "sunset", "lake", "temple", "bay", "panorama", "hill", "palace", "cave", "towers", "mountain",
+            "river", "night", "garden", "sunrise", "rainforest"};
+    /**
+     * Places in Malaysia, longest first: a picture's file name must name one, which keeps out photos
+     * of elsewhere whose description only mentions Malaysia, and they split the name into place and thing.
+     */
+    static final String[] MALAYSIA_PLACES = {"Negeri Sembilan", "Kuala Lumpur", "Kota Kinabalu", "KotaKinabalu",
+            "George Town", "Cameron Highlands", "Genting Highlands", "Pulau Pinang", "Putrajaya", "Langkawi",
+            "Penang", "Malacca", "Melaka", "Kuching", "Sandakan", "Ipoh", "Kuantan", "Johor", "Sabah", "Sarawak",
+            "Selangor", "Pahang", "Perak", "Kedah", "Kelantan", "Terengganu", "Perlis", "Labuan", "Tioman",
+            "Redang", "Perhentian", "Mulu", "Kinabalu", "Semporna", "Malaysia"};
+    private static final String[] MALAYSIA_STATES = {"Negeri Sembilan", "Pulau Pinang", "Sabah", "Sarawak",
+            "Selangor", "Johor", "Penang", "Pahang", "Perak", "Kedah", "Kelantan", "Terengganu", "Melaka",
+            "Malacca", "Perlis"};
+    private static final Pattern NOT_ENGLISH = Pattern.compile("[ąęłńśźżŚŁ]| i | na | nad | ulicy ");
+    private static final String COMMONS_API = "https://commons.wikimedia.org/w/api.php?";
+    /** Wikimedia asks every client to name itself. */
+    private static final String COMMONS_AGENT = "GlassTV/1.0 (Android TV launcher; https://github.com/Gathin23/cleanyourtv)";
+
+    /**
+     * This week's pictures of Malaysia from Wikimedia Commons: its quality-reviewed photos of a few
+     * scenic subjects picked at random, wide ones only, none naming or showing people, each saved
+     * with its name, its place, and the photographer and licence (CC BY-SA asks for that credit
+     * wherever the picture shows).
+     */
+    private static int fetchMalaysia(File fresh) throws Exception {
+        java.util.Random random = new java.util.Random();
+        List<String> subjects = new ArrayList<>(java.util.Arrays.asList(MALAYSIA_SUBJECTS));
+        Collections.shuffle(subjects, random);
+        List<JSONObject> found = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String subject : subjects.subList(0, 6)) {
+            String search = "incategory:Quality_images Malaysia " + subject + " filew:>1900";
+            String url = COMMONS_API + "action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=20"
+                    + "&gsrsearch=" + URLEncoder.encode(search, "UTF-8")
+                    + "&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=1920"
+                    + "&iiextmetadatafilter=Artist%7CLicenseShortName%7CImageDescription";
+            JSONObject q = new JSONObject(new String(get(url, 2 * 1024 * 1024, COMMONS_AGENT), StandardCharsets.UTF_8))
+                    .optJSONObject("query");
+            JSONObject pages = q != null ? q.optJSONObject("pages") : null;
+            if (pages == null) continue;
+            java.util.Iterator<String> it = pages.keys();
+            while (it.hasNext()) {
+                JSONObject p = pages.optJSONObject(it.next());
+                if (p != null && seen.add(p.optString("title"))) found.add(p);
+            }
+        }
+        Collections.shuffle(found, random);
+        int n = 0;
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (JSONObject p : found) {
+            if (n >= 8) break;
+            JSONArray infos = p.optJSONArray("imageinfo");
+            JSONObject info = infos != null ? infos.optJSONObject(0) : null;
+            if (info == null) continue;
+            int w = info.optInt("width"), h = info.optInt("height");
+            if (w < 1600 || w < h * 1.3) continue;   // wide pictures only: they fill the screen
+            String title = p.optString("title", "");
+            String[] named = commonsName(title);
+            if (named == null || NOT_ENGLISH.matcher(title).find()) continue;
+            if (!names.add(named[0])) continue;   // one picture of each thing
+            JSONObject md = info.optJSONObject("extmetadata");
+            String desc = md != null ? plain(md.optJSONObject("ImageDescription")) : "";
+            if (PEOPLE.matcher(title + " " + desc).find()) {
+                Log.i(TAG, "skipped, names people: " + title);
+                continue;
+            }
+            String thumb = info.optString("thumburl", "");
+            if (thumb.isEmpty()) continue;
+            byte[] jpg = get(thumb, 4 * 1024 * 1024, COMMONS_AGENT);
+            int faces = faces(jpg);
+            if (faces != 0) {
+                Log.i(TAG, "skipped, " + (faces < 0 ? "unreadable" : faces + " face(s)") + ": " + title);
+                continue;
+            }
+            String artist = md != null ? plain(md.optJSONObject("Artist")) : "";
+            String licence = md != null ? plain(md.optJSONObject("LicenseShortName")) : "";
+            String credit = "Photo: " + (artist.isEmpty() ? "Wikimedia Commons" : artist)
+                    + (licence.isEmpty() ? "" : ", " + licence) + " · Wikimedia Commons";
+            String base = String.format(Locale.ROOT, "%02d", n++);
+            write(new File(fresh, base + ".jpg"), jpg);
+            write(new File(fresh, base + ".txt"), (named[0].replace('\n', ' ') + "\n" + credit.replace('\n', ' ')
+                    + "\n" + named[1].replace('\n', ' ')).getBytes(StandardCharsets.UTF_8));
+        }
+        return n;
+    }
+
+    /** The text of an extmetadata value, without its HTML. */
+    private static String plain(JSONObject field) {
+        if (field == null) return "";
+        String html = field.optString("value", "");
+        return android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+                .replaceAll("\\s+", " ").trim();
+    }
+
+    /**
+     * A Commons file name read as a caption, or null when it names no place in Malaysia:
+     * "File:Kuala Lumpur Malaysia National-Mosque-02.jpg" is {"National Mosque", "Kuala Lumpur, Malaysia"},
+     * "File:Kudat Sabah Tanjung-Simpang-Mengayau-01.jpg" is {"Tanjung Simpang Mengayau", "Kudat, Sabah"}.
+     */
+    static String[] commonsName(String title) {
+        String t = title.replaceFirst("^File:", "").replaceFirst("\\.[A-Za-z]+$", "");
+        t = t.replaceAll("\\s*\\(\\d+\\)$", "").replaceAll("[-_ ]+\\d{1,3}[a-z]?$", "");
+        t = t.replace('_', ' ').replaceAll("^\\d{4}\\s+", "");
+        t = t.replaceAll("([a-z])([A-Z])", "$1 $2").replace('-', ' ').replaceAll("\\s+", " ").trim();
+        String padded = " " + t + " ";
+        // "Malaysia" first, then a state, then a town: "Kota Kinabalu Sabah City Mosque" splits at Sabah.
+        List<String> order = new ArrayList<>();
+        order.add("Malaysia");
+        order.addAll(java.util.Arrays.asList(MALAYSIA_STATES));
+        order.addAll(java.util.Arrays.asList(MALAYSIA_PLACES));
+        for (String place : order) {
+            String p = place.replaceAll("([a-z])([A-Z])", "$1 $2");
+            int at = padded.indexOf(" " + p + " ");
+            if (at < 0) continue;
+            String where = padded.substring(0, at + p.length() + 1).trim();
+            String thing = padded.substring(at + p.length() + 1).trim();
+            where = where.replace(" Malaysia", "").replace(",", "").trim();
+            if (thing.isEmpty()) {
+                thing = where.isEmpty() ? p : where;
+                where = "";
+            }
+            if (where.equals("Malaysia")) where = "";
+            // "Kudat Sabah" reads as "Kudat, Sabah"; a lone town or state stays as it is.
+            for (String state : MALAYSIA_STATES) {
+                if (where.endsWith(" " + state)) {
+                    where = where.substring(0, where.length() - state.length() - 1) + ", " + state;
+                    break;
+                }
+            }
+            return new String[]{titleCase(thing), where.isEmpty() ? "Malaysia" : where + ", Malaysia"};
+        }
+        return null;
     }
 
     private static final Pattern LEAD = Pattern.compile(
@@ -232,6 +387,14 @@ final class PlaceWallpapers {
      * The thing's name, its description and its country for a picture saved here, or null when
      * there is none: one line each in the matching .txt.
      */
+    /**
+     * The photographer and licence of a Commons picture ("Photo: …"), which CC BY-SA asks to show
+     * wherever the picture shows; "" for Bing's pictures, whose second line is their story instead.
+     */
+    static String credit(String[] about) {
+        return about != null && about.length > 1 && about[1].startsWith("Photo: ") ? about[1] : "";
+    }
+
     static String[] describe(File picture) {
         if (picture == null) return null;
         String name = picture.getName();
@@ -263,14 +426,18 @@ final class PlaceWallpapers {
     }
 
     private static byte[] get(String url, int maxBytes) throws Exception {
+        // Asked as Android's own HTTP client, Bing answers with today's picture only; as a browser,
+        // with the whole week.
+        return get(url, maxBytes, "Mozilla/5.0 (Linux; Android 10; TV) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/120.0 Safari/537.36");
+    }
+
+    private static byte[] get(String url, int maxBytes, String agent) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);
         c.setRequestProperty("Accept", "application/json, image/jpeg");
-        // Asked as Android's own HTTP client, Bing answers with today's picture only; as a browser,
-        // with the whole week.
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; TV) AppleWebKit/537.36 "
-                + "(KHTML, like Gecko) Chrome/120.0 Safari/537.36");
+        c.setRequestProperty("User-Agent", agent);
         try {
             if (c.getResponseCode() != 200) throw new IllegalStateException("HTTP " + c.getResponseCode());
             try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

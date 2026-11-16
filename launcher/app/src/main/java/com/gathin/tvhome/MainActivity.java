@@ -237,13 +237,46 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     };
 
+    /** The console layout, when the theme asks for it ("layout": "console"); null for the classic one. */
+    private ConsoleHome console;
+
+    /** A theme arrived while Home was not in front: it is applied when Home next shows. */
+    private static volatile boolean themeStale;
+    private static java.lang.ref.WeakReference<MainActivity> resumed = new java.lang.ref.WeakReference<>(null);
+
+    /**
+     * Called by ThemeReceiver once a theme is saved: Home in front rebuilds now; otherwise it does
+     * when it is next shown, so a theme pushed during a film does not pull Home over it.
+     */
+    static void themeChanged() {
+        themeStale = true;
+        MainActivity a = resumed.get();
+        if (a != null) a.runOnUiThread(a::reloadTheme);
+    }
+
+    private void reloadTheme() {
+        themeStale = false;
+        HomeKeyService.reload(this);
+        recreate();
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Config.localized(base));
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
-        density = getResources().getDisplayMetrics().density;
         // config.xml, overlaid by config.json from a pushed theme (see Config and tools/theme.sh).
         Config cfg = Config.load(this);
+        if ("console".equals(cfg.layout)) {
+            console = new ConsoleHome(this, cfg);
+            console.create();
+            return;
+        }
+        setContentView(R.layout.activity_main);
+        density = getResources().getDisplayMetrics().density;
         COLUMNS = cfg.columns;
         reducedMotion = cfg.reducedMotion;
         liveTvPkg = cfg.liveTvPackage;
@@ -634,6 +667,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // tools/theme.sh asks for this instead of a force-stop, which would also switch off the
+        // launcher's accessibility helpers (the remote's Home and shortcut buttons).
+        if (intent != null && intent.getBooleanExtra("reload_theme", false)) {
+            reloadTheme();
+            return;
+        }
+        if (console != null) {
+            console.newIntent(intent);
+            return;
+        }
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
         // Home pressed on Home goes back to the first app. Home pressed in another app comes back to
         // the app you left from: resetting then made the selection run from it to the first app.
@@ -651,6 +694,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onStop() {
+        if (console != null) {
+            console.stop();
+            super.onStop();
+            return;
+        }
         hiddenSinceResume = true;
         handler.removeCallbacks(cacheClean);
         super.onStop();
@@ -659,6 +707,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = new java.lang.ref.WeakReference<>(this);
+        if (themeStale) {
+            reloadTheme();
+            return;
+        }
+        if (console != null) {
+            console.resume();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(packageReceiver, packageFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -757,6 +814,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = new java.lang.ref.WeakReference<>(null);
+        if (console != null) {
+            console.pause();
+            return;
+        }
         unregisterReceiver(packageReceiver);
         handler.removeCallbacks(minuteTick);
         handler.removeCallbacks(wallTick);
@@ -770,6 +832,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (console != null) return;
         if (hasFocus) showCardPrompt();
     }
 
@@ -780,12 +843,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (console != null) {
+            if (level >= TRIM_MEMORY_BACKGROUND) console.trimMemory();
+            return;
+        }
         if (level >= TRIM_MEMORY_BACKGROUND) Backdrop.trim();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (console != null) {
+            console.destroy();
+            return;
+        }
         wallDecoder.shutdownNow();
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
@@ -799,6 +870,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onBackPressed() {
         // Home screen: Back goes nowhere.
+        if (console != null) console.back();
     }
 
     // ---- glass highlight -------------------------------------------------------------------------
@@ -1368,6 +1440,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (console != null) return console.dispatchKey(event) || super.dispatchKeyEvent(event);
         int code = event.getKeyCode();
         if (code == swallowRelease && event.getAction() == KeyEvent.ACTION_UP) {
             swallowRelease = -1;

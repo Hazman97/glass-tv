@@ -18,9 +18,12 @@ export MSYS_NO_PATHCONV=1
 PKG=com.gathin.tvhome
 DIR=/sdcard/Android/data/$PKG/files
 tv() { "$PY" -I tv.py "$@"; }
+# Restart Home with the new settings. A force-stop also switches off the launcher's accessibility
+# helpers (remote buttons), so when one is on, Home reloads itself instead.
+RESTART="case \"\$(settings get secure enabled_accessibility_services)\" in *$PKG*) am broadcast -n $PKG/.ThemeReceiver --ez reload true > /dev/null ;; *) am force-stop $PKG; am start -n $PKG/.MainActivity ;; esac"
 
 if [ "${1:-}" = --reset ]; then
-  tv "rm -rf $DIR/config.json $DIR/wallpaper.jpg $DIR/wallpapers; am force-stop $PKG; am start -n $PKG/.MainActivity >/dev/null; echo reset" | tail -n 1
+  tv "rm -rf $DIR/config.json $DIR/wallpaper.jpg $DIR/wallpapers; am broadcast -n $PKG/.ThemeReceiver --ez reset true >/dev/null; $RESTART >/dev/null; echo reset" | tail -n 1
   exit 0
 fi
 THEME="${THEME_ARG:?usage: theme.sh <theme folder> | --reset}"
@@ -28,8 +31,16 @@ THEME="${THEME_ARG:?usage: theme.sh <theme folder> | --reset}"
 python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$THEME/config.json" 2>/dev/null \
   || { echo "$THEME/config.json is not valid JSON" >&2; exit 1; }
 
-tv "mkdir -p $DIR" >/dev/null
-tv --push "$THEME/config.json" "$DIR/config.json"
+tv "mkdir -p $DIR" >/dev/null 2>&1 || true
+if ! tv --push "$THEME/config.json" "$DIR/config.json" >/dev/null 2>&1; then
+  # Some Android 11 boxes close /sdcard/Android/data to adb: hand the file to the launcher instead.
+  B64=$(base64 < "$THEME/config.json" | tr -d '\n\r')
+  OUT=$(tv "am broadcast -n $PKG/.ThemeReceiver --es config_b64 '$B64'")
+  case "$OUT" in
+    *'data="applied"'*) echo "config.json handed to the launcher (adb cannot write its folder on this TV)" ;;
+    *) echo "could not put config.json on the TV: $OUT (update the launcher first: launcher/build-and-install.sh)" >&2; exit 1 ;;
+  esac
+fi
 if [ -f "$THEME/wallpaper.jpg" ]; then
   "$PY" -I b64push.py "$THEME/wallpaper.jpg" "$DIR/wallpaper.jpg"
 else
@@ -44,5 +55,5 @@ if [ -d "$THEME/wallpapers" ]; then
     "$PY" -I b64push.py "$f" "$DIR/wallpapers/$(basename "$f")" | tail -n 1
   done
 fi
-tv "am force-stop $PKG; am start -n $PKG/.MainActivity >/dev/null; echo applied" | tail -n 1
+tv "$RESTART >/dev/null; echo applied" | tail -n 1
 echo "Theme $(basename "$THEME") is on the TV. Undo with: tools/theme.sh --reset"

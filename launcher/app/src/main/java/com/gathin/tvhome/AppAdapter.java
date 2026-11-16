@@ -55,6 +55,10 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
 
         /** OK was held on a tile. Return false to open the app's info page, as before. */
         boolean onTileHeld(int position, View card);
+
+        /** The app at {@code position} was just opened from its tile. */
+        default void onTileLaunched(int position) {
+        }
     }
 
     static final class Entry {
@@ -132,6 +136,15 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     private static final String ORDER_PREFS = "tiles", ORDER_KEY = "order";
     /** Rebind payload: only whether the tile's name shows, which depends on being in the dock. */
     private static final Object DOCK_CHANGED = new Object();
+    /** A single row of fixed-width tiles (the console layout) instead of the grid; 0 for the grid. */
+    private int rowTileWidthPx;
+    private float focusScale = FOCUS_SCALE;
+    /** Every tile shows its name when focused, the first row too (the console's all-apps grid). */
+    private boolean allNames;
+
+    void showAllNames() {
+        allNames = true;
+    }
 
     AppAdapter(Context ctx, TileListener listener, int dockSize, Config cfg) {
         this.ctx = ctx;
@@ -144,6 +157,21 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         // Tiles keep their identity across reload(), so a focused tile stays on its app instead of
         // its view being rebound to whatever app now sits in that slot.
         setHasStableIds(true);
+        readOrder();
+    }
+
+    /** Apps this row leaves out (by key), though they stay installed: hidden from Home, still in the grid. */
+    private final Set<String> excluded = new HashSet<>();
+
+    void exclude(java.util.Collection<String> keys) {
+        excluded.clear();
+        excluded.addAll(keys);
+        builtFrom = null;   // the next reload rebuilds the list
+    }
+
+    /** The order someone arranged, as saved; another adapter over the same apps may have changed it. */
+    void readOrder() {
+        arranged.clear();
         String saved = ctx.getSharedPreferences(ORDER_PREFS, Context.MODE_PRIVATE).getString(ORDER_KEY, "");
         if (!saved.isEmpty()) arranged.addAll(Arrays.asList(saved.split("\n")));
     }
@@ -168,6 +196,15 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
      *
      * @return whether the tiles were rebuilt
      */
+    /**
+     * One horizontal row of tiles {@code tileWidthPx} wide that grow by {@code focusScale} from their
+     * left edge when focused (the console layout). Call before the adapter is attached.
+     */
+    void useRow(int tileWidthPx, float focusScale) {
+        this.rowTileWidthPx = tileWidthPx;
+        this.focusScale = focusScale;
+    }
+
     boolean reload(List<Cards.Card> cards) {
         PackageManager pm = ctx.getPackageManager();
         Intent probe = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
@@ -210,6 +247,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             String pkg = ri.activityInfo.packageName;
             if (pkg.equals(ctx.getPackageName()) || hidden.contains(pkg)) continue;
             ComponentName component = new ComponentName(pkg, ri.activityInfo.name);
+            if (excluded.contains(component.flattenToShortString())) continue;
             Cards.Card card = cardByPkg.get(pkg);
             if (card != null && !card.component.equals(component)) continue;   // the card stands in for this tile
             String key = component.flattenToShortString() + '@' + ri.activityInfo.applicationInfo.sourceDir;
@@ -289,7 +327,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         float density = parent.getResources().getDisplayMetrics().density;
         int width = parent.getWidth() > 0 ? parent.getWidth() : parent.getMeasuredWidth();
         int inner = width - parent.getPaddingLeft() - parent.getPaddingRight();
-        int w = tileWidthPx(inner, dockSize, density), h = tileHeightPx(w);
+        int w = rowTileWidthPx > 0 ? rowTileWidthPx : tileWidthPx(inner, dockSize, density), h = tileHeightPx(w);
         View card = v.findViewById(R.id.card);
         ViewGroup.LayoutParams cardLp = card.getLayoutParams();
         cardLp.width = w;
@@ -300,18 +338,24 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         nameLp.width = w;
         nameLp.topMargin = h + Math.round(7 * density);
         name.setLayoutParams(nameLp);
-        return new Holder(v, listener, reducedMotion);
+        if (rowTileWidthPx > 0) {
+            ViewGroup.LayoutParams itemLp = v.getLayoutParams();
+            itemLp.width = w;
+            v.setLayoutParams(itemLp);
+            card.setPivotX(0f);   // grows to the right, so the tile keeps its place in the row
+        }
+        return new Holder(v, listener, reducedMotion, focusScale);
     }
 
     @Override
     public void onBindViewHolder(@NonNull Holder h, int position) {
         Entry e = items.get(position);
         h.name.setText(e.name);
-        h.name.setVisibility(position < dockSize ? View.INVISIBLE : View.VISIBLE);   // the dock has no labels
+        h.name.setVisibility(position < dockSize && !allNames ? View.INVISIBLE : View.VISIBLE);   // the dock has no labels
         boolean focused = h.card.isFocused();   // a rebind after reload() can hit the focused tile
         h.name.setAlpha(focused ? 1f : 0f);
-        h.card.setScaleX(focused ? FOCUS_SCALE : 1f);
-        h.card.setScaleY(focused ? FOCUS_SCALE : 1f);
+        h.card.setScaleX(focused ? h.focusScale : 1f);
+        h.card.setScaleY(focused ? h.focusScale : 1f);
         if (e.banner != null) {
             h.banner.setImageDrawable(e.banner);
             h.banner.setVisibility(View.VISIBLE);
@@ -337,10 +381,22 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     @Override
     public void onBindViewHolder(@NonNull Holder h, int position, @NonNull List<Object> payloads) {
         if (payloads.size() == 1 && payloads.get(0) == DOCK_CHANGED) {
-            h.name.setVisibility(position < dockSize ? View.INVISIBLE : View.VISIBLE);
+            h.name.setVisibility(position < dockSize && !allNames ? View.INVISIBLE : View.VISIBLE);
             return;
         }
         onBindViewHolder(h, position);
+    }
+
+    /** Opens the app at {@code position}, as OK on its tile does. */
+    void launchAt(int position) {
+        if (position >= 0 && position < items.size()) launch(items.get(position));
+    }
+
+    /** The tile's artwork: its banner, or its icon when it has none. */
+    Drawable artAt(int position) {
+        if (position < 0 || position >= items.size()) return null;
+        Entry e = items.get(position);
+        return e.banner != null ? e.banner : e.icon;
     }
 
     /** Android's page for the app at {@code position}: storage, permissions, uninstall. */
@@ -401,6 +457,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {
             ctx.startActivity(i);
+            if (listener != null) listener.onTileLaunched(items.indexOf(e));
         } catch (Exception ex) {
             Toast.makeText(ctx, ctx.getString(R.string.cant_open, e.label), Toast.LENGTH_SHORT).show();
         }
@@ -496,8 +553,9 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         final TextView label;
         final TextView name;
         final boolean reducedMotion;
+        final float focusScale;
 
-        Holder(View v, TileListener listener, boolean reducedMotion) {
+        Holder(View v, TileListener listener, boolean reducedMotion, float focusScale) {
             super(v);
             card = v.findViewById(R.id.card);
             banner = v.findViewById(R.id.banner);
@@ -505,6 +563,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             label = v.findViewById(R.id.label);
             name = v.findViewById(R.id.name);
             this.reducedMotion = reducedMotion;
+            this.focusScale = focusScale;
 
             final float density = v.getResources().getDisplayMetrics().density;
             card.setOutlineProvider(new ViewOutlineProvider() {
@@ -525,7 +584,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             });
 
             card.setOnFocusChangeListener((view, focused) -> {
-                float s = focused ? FOCUS_SCALE : 1.0f;
+                float s = focused ? focusScale : 1.0f;
                 view.animate().cancel();
                 name.animate().cancel();
                 if (reducedMotion) {

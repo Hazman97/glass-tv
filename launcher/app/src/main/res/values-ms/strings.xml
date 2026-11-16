@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bahasa Melayu. Set with "language": "ms" in a theme, or the TV's own language. -->
+<resources>
+    <string name="app_name">Utama</string>
+    <string name="inputs">Input</string>
+    <string name="wifi">Wi-Fi</string>
+    <string name="settings">Tetapan</string>
+    <string name="choose_input">Input</string>
+    <string name="connected">Bersambung</string>
+    <string name="standby">Sedia</string>
+    <string name="not_connected">Tiada peranti</string>
+    <string name="live_tv">TV Langsung</string>
+    <string name="no_inputs">Tiada input ditemui</string>
+    <string name="ethernet">Ethernet</string>
+    <string name="offline">Luar talian</string>
+    <string name="not_available">Tiada pada TV ini</string>
+    <string name="cant_open">Tidak dapat membuka %1$s</string>
+    <string name="dream_name">Jam</string>
+    <string name="dream_photos_name">Tempat dan jam</string>
+    <string name="vpn">VPN</string>
+    <string name="vpn_off">VPN mati</string>
+    <string name="home_settings">Skrin utama lalai</string>
+    <string name="home_settings_help">Pilih skrin utama dalam tetapan sistem, kemudian tekan Home.</string>
+    <string name="tile_move">Alih</string>
+    <string name="tile_app_info">Maklumat app</string>
+    <string name="console_open">Buka</string>
+    <string name="console_all_apps">Semua app</string>
+    <string name="console_grid_hint">OK untuk buka · tahan OK untuk maklumat app · Back untuk tutup</string>
+    <string name="console_opened">Dibuka %1$s</string>
+    <string name="console_key_ok">OK</string>
+    <string name="console_key_hold">Tahan OK</string>
+    <string name="console_key_apps">Apps</string>
+    <string name="console_last_opened">Terakhir dibuka</string>
+    <string name="console_recent">Terkini</string>
+    <string name="console_good_morning">Selamat pagi</string>
+    <string name="console_good_afternoon">Selamat petang</string>
+    <string name="console_good_evening">Selamat malam</string>
+    <string name="console_ago_now">baru sahaja</string>
+    <string name="console_ago_min">%1$d min lalu</string>
+    <plurals name="console_ago_hours">
+        <item quantity="other">%1$d jam lalu</item>
+    </plurals>
+    <plurals name="console_ago_days">
+        <item quantity="other">%1$d hari lalu</item>
+    </plurals>
+    <string name="weather_raining">Hujan</string>
+    <string name="weather_storm">Ribut petir</string>
+    <string name="weather_rain_at">Hujan %1$s</string>
+    <string name="weather_storm_at">Ribut %1$s</string>
+    <string name="dim_label">Malap</string>
+    <string name="dim_hint">◀ ▶  ubah   ·   OK  tutup</string>
+    <string name="console_options">Pilihan</string>
+    <string name="console_move_hint">◀ ▶ untuk alih · OK bila siap</string>
+    <string name="menu_hide">Sembunyi dari Home</string>
+    <string name="menu_show">Tunjuk di Home</string>
+    <string name="now_playing">Sedang dimainkan</string>
+    <string name="sleep_label">Tidur</string>
+    <string name="sleep_left">%1$d min</string>
+    <string name="prayer_tomorrow">Esok</string>
+    <string name="prayer_reminder">Peringatan</string>
+    <string name="category_game">Permainan</string>
+    <string name="category_audio">Muzik &amp; audio</string>
+    <string name="category_video">Video</string>
+    <string name="category_image">Foto</string>
+    <string name="category_social">Sosial</string>
+    <string name="category_news">Berita</string>
+    <string name="category_maps">Peta</string>
+    <string name="category_productivity">Produktiviti</string>
+</resources>

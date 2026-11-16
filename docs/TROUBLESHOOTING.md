@@ -35,6 +35,16 @@ not reach the TV to undo it, it prints the restore command to run once the TV is
 without a real failure, run the script with `SAFEGUARD_TEST=start` or `SAFEGUARD_TEST=home`: that check
 fails on purpose and the rollback is printed instead of run.
 
+## Theme push says "couldn't create file: Permission denied"
+
+Some Android 11 boxes (seen on the Xiaomi Mi Box S 2nd gen, MiTV-AFKR0) close
+`/sdcard/Android/data/com.gathin.tvhome/files` to adb, so `tools/theme.sh` cannot copy `config.json`
+there. The theme tools then hand the file to the launcher itself (`am broadcast` to `.ThemeReceiver`,
+which only adb's shell may call) and print "config.json handed to the launcher". That needs a launcher
+built from this version or later; with an older one, update it first with `launcher/build-and-install.sh`.
+`wallpaper.jpg`, `wallpapers/` and the `clean-now` file cannot go this way on such a box: use the places
+pictures (on by default), and let cache cleaning run on its own schedule.
+
 ## Working on the TV
 
 - **Chained `pm` commands** (`pm disable a; pm disable b`) may silently stop after the first. Run

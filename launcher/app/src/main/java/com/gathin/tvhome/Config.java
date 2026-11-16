@@ -64,8 +64,18 @@ final class Config {
     final boolean places;
     /** Days between clearing the TV's app caches (see CacheCleaner); 0 never does. */
     final int cacheCleanDays;
+    /** "console" for the console layout (see ConsoleHome); anything else is the classic dock and grid. */
+    final String layout;
+    /** Remote buttons that open an app ("remote_buttons": {"BUTTON_3": "com.example"}), by keycode. */
+    final java.util.Map<Integer, String> remoteButtons;
+    /** JAKIM e-Solat zone for prayer times ("prayer_zone", e.g. "WLY01"); empty for none. */
+    final String prayerZone;
+    /** Where the places pictures come from: "" for Bing's daily pictures, "malaysia" for Wikimedia Commons. */
+    final String placesFrom;
     /** Whether the overlay file was present and parsed. */
     final boolean overlayApplied;
+    /** The theme's config.json as read, for the keys below; null without one. */
+    private final JSONObject theme;
 
     private Config(List<String> dockApps, List<String> hiddenApps, String liveTvPackage, String liveTvAction,
                    String sourcePanelService, String sourcePanelAction, String inputAction,
@@ -74,7 +84,8 @@ final class Config {
                    boolean showHomeSettingsShortcut, boolean showNetworkPill, boolean showLiveTv,
                    int backgroundColor,
                    File wallpaper, List<File> wallpapers, long wallpaperIntervalMs,
-                   boolean places, int cacheCleanDays, boolean overlayApplied) {
+                   boolean places, int cacheCleanDays, String layout, java.util.Map<Integer, String> remoteButtons, String prayerZone,
+                   String placesFrom, JSONObject theme, boolean overlayApplied) {
         this.dockApps = Collections.unmodifiableList(dockApps);
         this.hiddenApps = Collections.unmodifiableList(hiddenApps);
         this.liveTvPackage = liveTvPackage;
@@ -97,7 +108,59 @@ final class Config {
         this.wallpaperIntervalMs = wallpaperIntervalMs;
         this.places = places;
         this.cacheCleanDays = cacheCleanDays;
+        this.layout = layout;
+        this.remoteButtons = Collections.unmodifiableMap(remoteButtons);
+        this.prayerZone = prayerZone;
+        this.placesFrom = placesFrom;
         this.overlayApplied = overlayApplied;
+        this.theme = theme;
+    }
+
+    /** The launcher's own language ("language", e.g. "ms"), or "" for the TV's. */
+    String language() {
+        return theme != null ? string(theme, "language", "").trim() : "";
+    }
+
+    /** Where the weather chip's forecast is for ("weather_at": "lat,lon"), or "" for no chip. */
+    String weatherAt() {
+        return theme != null ? string(theme, "weather_at", "").trim() : "";
+    }
+
+    /** An azan recording to play when a prayer's time begins ("azan": an https URL), or "". */
+    String azanUrl() {
+        String url = theme != null ? string(theme, "azan", "").trim() : "";
+        return url.startsWith("https://") ? url : "";
+    }
+
+    /** Whether a prayer's time pauses what is playing ("prayer_pause"). */
+    boolean prayerPause() {
+        return theme != null && bool(theme, "prayer_pause", false);
+    }
+
+    /** The dimmer's level from Isyak to Subuh ("auto_dim", percent), or 0 for none. Needs prayer_zone. */
+    int autoDim() {
+        return theme != null ? integer(theme, "auto_dim", 0, 0, 80) : 0;
+    }
+
+    /** Whether Home dims late at night, 10 pm to 6 am ("night_mode"). */
+    boolean nightMode() {
+        return theme != null && bool(theme, "night_mode", false);
+    }
+
+    /**
+     * {@code base} in the theme's language, for attachBaseContext: the launcher's strings, and the
+     * days and months its clocks spell out. Unchanged when the theme names none.
+     */
+    static Context localized(Context base) {
+        File d = dir(base);
+        JSONObject j = d != null ? read(new File(d, FILE_NAME)) : null;
+        String lang = j != null ? string(j, "language", "").trim() : "";
+        if (lang.isEmpty()) return base;
+        java.util.Locale loc = java.util.Locale.forLanguageTag("ms".equals(lang) ? "ms-MY" : lang);
+        java.util.Locale.setDefault(loc);
+        android.content.res.Configuration c = new android.content.res.Configuration(base.getResources().getConfiguration());
+        c.setLocale(loc);
+        return base.createConfigurationContext(c);
     }
 
     /** The folder the theme tools push into; null when external storage is unavailable. */
@@ -174,7 +237,10 @@ final class Config {
         return new Config(dock, hidden, liveTv, liveTvAction, panelService, panelAction, inputAction,
                 Math.max(1, columns), Math.max(0, rowsBelow), shamsi, moduleCards, reducedMotion,
                 vpn, homeSettings, networkPill, liveTvRow, background, wallpaper, wallpapers, wallpaperIntervalMs,
-                places, cacheCleanDays, applied);
+                places, cacheCleanDays, json != null ? string(json, "layout", "classic") : "classic",
+                buttons(json), json != null ? string(json, "prayer_zone", "").toUpperCase(java.util.Locale.ROOT) : "",
+                json != null ? string(json, "places_from", "").toLowerCase(java.util.Locale.ROOT) : "",
+                json, applied);
     }
 
     /** Reads and parses the overlay; any problem means "no overlay", never a crash on the home screen. */
@@ -223,6 +289,34 @@ final class Config {
         } catch (IllegalArgumentException e) {
             return fallback;
         }
+    }
+
+    /**
+     * "remote_buttons": an object from a key name ("BUTTON_3", "KEYCODE_BUTTON_3") or a keycode number
+     * to a package name. Unknown names and empty packages are skipped.
+     */
+    static java.util.Map<Integer, String> buttons(JSONObject json) {
+        java.util.Map<Integer, String> out = new java.util.HashMap<>();
+        JSONObject o = json != null ? json.optJSONObject("remote_buttons") : null;
+        if (o == null) return out;
+        java.util.Iterator<String> keys = o.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            Object v = o.opt(key);
+            if (!(v instanceof String) || ((String) v).trim().isEmpty()) continue;
+            int code = keyCode(key.trim());
+            if (code > 0) out.put(code, ((String) v).trim());
+        }
+        return out;
+    }
+
+    private static int keyCode(String name) {
+        try {
+            return Integer.parseInt(name);
+        } catch (NumberFormatException ignored) {
+        }
+        String upper = name.toUpperCase(java.util.Locale.ROOT);
+        return android.view.KeyEvent.keyCodeFromString(upper.startsWith("KEYCODE_") ? upper : "KEYCODE_" + upper);
     }
 
     private static List<String> stringList(JSONObject o, String key, List<String> fallback) {

@@ -21,4 +21,18 @@ public class PlaceWallpapersTest {
         check("View of the Wroclaw Market Square from the Witches' Bridge in Wroclaw, Poland", "Wroclaw Market Square", "Poland");
         check("Ammonite fossils from the Jurassic Period", "Ammonite Fossils", "");
     }
+
+    private static void commons(String file, String name, String where) {
+        assertArrayEquals(file, new String[]{name, where}, PlaceWallpapers.commonsName(file));
+    }
+
+    /** Wikimedia Commons file names, for the "malaysia" pictures. */
+    @Test
+    public void readsCommonsFileNames() {
+        commons("File:Kuala Lumpur Malaysia National-Mosque-02.jpg", "National Mosque", "Kuala Lumpur, Malaysia");
+        commons("File:Kudat Sabah Tanjung-Simpang-Mengayau-01.jpg", "Tanjung Simpang Mengayau", "Kudat, Sabah, Malaysia");
+        commons("File:KotaKinabalu Sabah CityMosque-00.jpg", "City Mosque", "Kota Kinabalu, Sabah, Malaysia");
+        commons("File:Langkawi Malaysia Seven-wells-03.jpg", "Seven Wells", "Langkawi, Malaysia");
+        org.junit.Assert.assertNull(PlaceWallpapers.commonsName("File:Black sand beach north of Kaikoura, New Zealand.jpg"));
+    }
 }
