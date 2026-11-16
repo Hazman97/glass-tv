@@ -30,7 +30,8 @@ every week.
   own face detector on the TV. No key, no account, nothing to set up.
 - **Every app tints the room.** The glow behind Home, and the glass with it, blends to the colour of whichever
   app is selected.
-- **Arrange your apps from the remote.** Hold OK on an app for a glass menu with **Move** and **App info**.
+- **Arrange your apps from the remote.** Hold OK on an app for a glass menu with **Move** and **App info**
+  (on the console layout also **Hide from Home**; hidden apps stay in All apps, where holding OK shows them again).
   Move picks the app up: it wiggles, the arrows carry it (into or out of the dock too) and the other apps
   slide aside; OK puts it down. The order is kept, and apps installed later join at the end.
 - **An Inputs menu in glass.** The selection glides out of the Inputs button into the list of HDMI and AV
@@ -56,6 +57,33 @@ every week.
 Still light: on a Xiaomi Mi TV with 1.8 GB of RAM the launcher uses about 80–100 MB and stays there over hours
 of use, one wallpaper is in memory at a time, the week's places take about 2 MB of storage, and nothing runs
 while you are inside an app.
+
+## The console layout
+
+`"layout": "console"` ([themes/console](themes/console)) turns Home into one row of large app tiles over a
+full-screen picture, in the style of a games console. Everything below is off until its theme key is set
+(all keys in [themes/README.md](themes/README.md)), so the launcher stays offline unless asked:
+
+- **A glass clock.** The time in large, softly graded glass letters behind the apps, and after two minutes idle
+  an ambient view with the place picture full-screen and the clock at the top.
+- **Prayer times for Malaysia** (`prayer_zone`, from JAKIM e-Solat). The next prayer sits by the clock; press OK
+  on it for the whole day's timetable (tomorrow's after Isyak). When a prayer's time begins: an announcement
+  on Home or a banner over any app, optionally pausing what is playing (`prayer_pause`) and playing an azan
+  (`azan`). A reminder 30 minutes before Jumaat; in Ramadan, Imsak and Berbuka. `auto_dim` darkens the screen
+  from Isyak to Subuh.
+- **Weather and the Hijri date** under the greeting (`weather_at`, from Open-Meteo, no key).
+- **Bahasa Melayu** (`"language": "ms"`), whatever language the TV itself is in.
+- **A screen dimmer.** A remote button set to `"dim"` (e.g. the Prime Video button) opens a panel over any app;
+  the arrows make the picture darker or lighter. It is a layer over the picture, as a box can't reach the TV's
+  backlight, and it lifts at 6 am. The moon chip by the clock does the same on Home.
+- **Sleep timer.** Press the chip by the clock to step through 30, 60, 90 and 120 minutes (and off); then the box goes to standby.
+- **Night mode** (`night_mode`): from 10 pm to 6 am the picture behind the apps goes darker and warmer.
+- **Now playing**: an app that keeps playing in the background (a music app) shows first in the Recent row.
+  Needs the notification listener once:
+  `cmd notification allow_listener com.gathin.tvhome/com.gathin.tvhome.MediaListener`. YouTube on TV stops
+  playing when you leave it, so it never shows here.
+- **A photo screensaver** (`com.gathin.tvhome/.PhotoDream`): the week's places, slowly panning, with the glass
+  clock and each picture's name and credit.
 
 ## Setting it up
 

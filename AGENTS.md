@@ -203,7 +203,12 @@ A theme is a folder with `config.json` (and optional `wallpaper.jpg` or `wallpap
 - **Android 10 quirk**: the first time the launcher gains the internet permission, sockets fail with `EPERM`
   until the TV restarts. Ask before restarting it.
 - Point the screensaver at the launcher's clock before disabling the stock screensaver:
-  `settings put secure screensaver_components com.gathin.tvhome/.ClockDream`.
+  `settings put secure screensaver_components com.gathin.tvhome/.ClockDream`, or at the places photos with
+  the glass clock: `com.gathin.tvhome/.PhotoDream`. Log the old value so it can be put back.
+- Console layout extras, each after asking: the prayer banner over other apps needs
+  `appops set com.gathin.tvhome SYSTEM_ALERT_WINDOW allow`; the Now playing tile needs
+  `cmd notification allow_listener com.gathin.tvhome/com.gathin.tvhome.MediaListener` (undo:
+  `disallow_listener`). The dimmer and sleep timer need the Home button helper on (`HOME_KEY_SERVICE=1`).
 - **Check**: Home restarts within a few seconds with the new settings.
 - **Cache cleaning**: Glass TV clears the TV's app caches itself every 15 days ([docs/cache-clean.md](docs/cache-clean.md)).
   It needs the TV's permission once. With the person at the TV, run
