@@ -50,6 +50,20 @@ public class ThemeReceiver extends BroadcastReceiver {
             reply("shown " + p.name);
             return;
         }
+        if (intent.hasExtra("camera_auth")) {
+            // The cameras' sign-in, kept in private storage, never in the theme or a log:
+            //   am broadcast -n com.gathin.tvhome/.ThemeReceiver --es camera_auth user:password
+            CameraActivity.setAuth(ctx, intent.getStringExtra("camera_auth"));
+            reply("camera sign-in saved");
+            return;
+        }
+        if (intent.getBooleanExtra("camera", false)) {
+            // Opens or closes the cameras: am broadcast -n com.gathin.tvhome/.ThemeReceiver --ez camera true
+            boolean was = CameraActivity.showing();
+            CameraActivity.toggle(ctx.getApplicationContext());
+            reply(was ? "camera closed" : "camera opened");
+            return;
+        }
         if (intent.hasExtra("dim")) {
             // The dimmer, from adb: am broadcast -n com.gathin.tvhome/.ThemeReceiver --ei dim 45
             int pct = Math.max(0, Math.min(80, intent.getIntExtra("dim", 0)));

@@ -313,6 +313,11 @@ public class HomeKeyService extends AccessibilityService {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) showDimPanel();
             return true;
         }
+        if ("camera".equals(pkg)) {
+            // The house cameras on, or off again, over whatever is playing.
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) CameraActivity.toggle(this);
+            return true;
+        }
         if ("all_apps".equals(pkg)) {
             // Home with every app in a grid (console layout); the classic layout just shows Home.
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {

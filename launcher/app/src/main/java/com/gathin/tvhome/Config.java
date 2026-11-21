@@ -126,6 +126,38 @@ final class Config {
         return theme != null ? string(theme, "weather_at", "").trim() : "";
     }
 
+    /**
+     * The house cameras ("cameras": [{"name": "Front door", "url": "rtsp://192.168.1.20:554/stream1"}]),
+     * as {name, url, "ptz" or ""}; rtsp and http only. "ptz": true turns the camera with the arrows. The sign-in is kept apart, see CameraActivity.
+     */
+    List<String[]> cameras() {
+        List<String[]> out = new ArrayList<>();
+        JSONArray a = theme != null ? theme.optJSONArray("cameras") : null;
+        if (a == null) return out;
+        for (int i = 0; i < a.length() && out.size() < 8; i++) {
+            JSONObject c = a.optJSONObject(i);
+            if (c == null) continue;
+            String url = c.optString("url", "").trim();
+            if (!url.startsWith("rtsp://") && !url.startsWith("http://") && !url.startsWith("https://")) continue;
+            String name = c.optString("name", "").trim();
+            out.add(new String[]{name.isEmpty() ? "Camera " + (out.size() + 1) : name, url,
+                    c.optBoolean("ptz", false) ? "ptz" : ""});
+        }
+        return out;
+    }
+
+    /** Tapo plugs and power strips on the home network ("tapo": ["192.168.1.30"]), by address. */
+    List<String> tapoHosts() {
+        List<String> out = new ArrayList<>();
+        JSONArray a = theme != null ? theme.optJSONArray("tapo") : null;
+        if (a == null) return out;
+        for (int i = 0; i < a.length() && out.size() < 8; i++) {
+            String h = a.optString(i, "").trim();
+            if (h.matches("[0-9A-Za-z.-]+")) out.add(h);
+        }
+        return out;
+    }
+
     /** An azan recording to play when a prayer's time begins ("azan": an https URL), or "". */
     String azanUrl() {
         String url = theme != null ? string(theme, "azan", "").trim() : "";

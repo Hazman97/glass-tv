@@ -523,7 +523,20 @@ final class ConsoleHome implements AppAdapter.TileListener {
             updateDim();
         });
 
-        final View[] row = {net, dim, sleep, gear};
+        // The house cameras: OK turns them on full screen; OK or Back there turns them off.
+        LinearLayout cam = null;
+        if (!cfg.cameras().isEmpty()) {
+            cam = new LinearLayout(act);
+            cam.setGravity(Gravity.CENTER_VERTICAL);
+            cam.setPadding(px(14), 0, px(16), 0);
+            TextView camLabel = style(new TextView(act), 13, 500, 0xFFFFFFFF);
+            camLabel.setText("🏠  " + act.getString(R.string.camera_label));
+            cam.addView(camLabel);
+            cam.setFocusable(true);
+            cam.setClickable(true);
+            cam.setOnClickListener(v -> CameraActivity.toggle(act));
+        }
+        final View[] row = cam != null ? new View[]{cam, net, dim, sleep, gear} : new View[]{net, dim, sleep, gear};
         for (View v : row) {
             chipStyle(v, false);
             v.setOnFocusChangeListener((x, has) -> chipStyle(x, has));
@@ -557,6 +570,11 @@ final class ConsoleHome implements AppAdapter.TileListener {
 
         LinearLayout.LayoutParams netLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40));
         netLp.rightMargin = px(10);
+        if (cam != null) {
+            LinearLayout.LayoutParams camLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40));
+            camLp.rightMargin = px(10);
+            top.addView(cam, top.indexOfChild(net) >= 0 ? top.indexOfChild(net) : top.getChildCount(), camLp);
+        }
         top.addView(net, netLp);
         LinearLayout.LayoutParams dimLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40));
         dimLp.rightMargin = px(10);
