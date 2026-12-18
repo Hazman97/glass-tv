@@ -8,6 +8,32 @@ swaps the ad-filled home screen for its own console layout: one row of large app
 colours and a picture of a place that changes every week, a large glass clock and, if you want them, the next
 prayer time, the weather and a panel for the house cameras and Tapo plugs.
 
+## Screenshots
+
+The console layout on the Android emulator, at the size of a 1080p TV, with the prayer times and the weather
+for Kuala Lumpur. The emulator has phone apps, so the tiles show app icons where a TV shows the apps' TV banners.
+
+![Home: the greeting, Hijri date and weather at the top left; the prayer, Home, Wi-Fi, Dim, Sleep and Settings chips at the top right; a row of app tiles with YouTube selected; the glass clock on the right; Recent and All apps at the bottom](docs/screenshots/console-home.webp)
+
+*Home with YouTube selected: its red washes across the screen, with Recent and All apps at the bottom.*
+
+![Prayer Times for Friday 18 December 2026 in Kuala Lumpur, Imsak to Isyak, with Asar in 22 minutes marked](docs/screenshots/console-prayer-times.webp)
+
+*OK on the prayer chip opens today's times from JAKIM e-Solat, with the next prayer marked.*
+
+![All apps: a grid of app tiles, six to a row](docs/screenshots/console-all-apps.webp)
+
+*All apps: every app on the TV, six to a row.*
+
+![The ambient screen: a photo of the Petronas Twin Towers fills the screen, with the date and a large glass clock at the top and the place's name at the bottom left](docs/screenshots/console-ambient.webp)
+
+*After two minutes without a key, the place picture fills the screen.*
+
+The place picture in these screenshots is
+[Kuala Lumpur Malaysia Petronas-Twin-Towers-01.jpg](https://commons.wikimedia.org/wiki/File:Kuala_Lumpur_Malaysia_Petronas-Twin-Towers-01.jpg)
+by CEphoto, Uwe Aranas, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), dimmed by the
+launcher and blurred on Home. These four screenshots are shared under the same licence.
+
 ## What you get
 
 Home is the console layout (`"layout": "console"` in a theme, [themes/console](themes/console)):
